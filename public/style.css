@@ -157,3 +157,14 @@ footer .tiny-target{color:var(--brand-yellow)}
   .three-players .player .turn-tag{font-size:8px;min-height:25px;line-height:15px}
   #history{height:240px}
 }
+
+.board-live-score{background:var(--brand-yellow);border:2px solid var(--brand-primary);border-radius:10px;padding:14px 16px;margin:14px 0;color:var(--brand-background)}
+.board-score-values{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center}
+.board-score-values>div{min-width:0}
+.board-score-values span{display:block;font-size:9px;line-height:1.5;letter-spacing:1px;font-weight:700}
+.board-score-values strong{display:block;font-family:'Space Grotesk',sans-serif;font-size:32px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.board-left{border-left:1px solid #0f302133;padding-left:16px}
+.board-score-values .board-left strong{font-size:42px}
+#board-live-note{font-size:11px;line-height:1.5;min-height:3em;margin:10px 0 0;color:#41573a}
+.board-live-score[data-state="bust"]{border-color:#9a4229}
+.board-live-score[data-state="bust"] #board-live-note{color:#9a4229;font-weight:600}

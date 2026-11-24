@@ -77,3 +77,10 @@ export function undoTurn(game) {
   scores[entry.player] = entry.before;
   return { ...game, scores, active: entry.player, winner: null, history: game.history.slice(0, -1) };
 }
+
+export function previewDarts(game, darts) {
+  const total = darts.reduce((sum, dart) => sum + dart.value, 0);
+  if (!darts.length || game.winner !== null) return { total, remaining: game.scores[game.active], bust: false, won: game.winner !== null };
+  const preview = playTurn(game, total, darts.at(-1).double);
+  return { total, remaining: preview.scores[game.active], bust: preview.history.at(-1).bust, won: preview.winner !== null };
+}

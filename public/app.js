@@ -1,4 +1,4 @@
-import { newGame, playTurn, undoTurn, checkoutRoute } from './game.js';
+import { newGame, playTurn, undoTurn, checkoutRoute, previewDarts } from './game.js';
 import { gameRecap, rememberNames, turnFeedback } from './recap.js';
 
 const $ = id => document.getElementById(id);
@@ -136,13 +136,19 @@ function render() {
 function updateEntry() {
   const total = Number($('score').value);
   $('double-option').hidden = game.rule !== 'double' || total !== game.scores[game.active] || game.winner !== null;
-  const terminal = boardTerminal();
+  const preview = previewDarts(game, darts);
+  const terminal = preview.bust || preview.won;
   $('dart-slots').replaceChildren(...[0, 1, 2].map(i => textElement('span', darts[i]?.label ?? `Dart ${i + 1}`, 'dart-slot' + (darts[i] ? ' filled' : ''))));
-  $('board-total').replaceChildren(document.createTextNode(darts.reduce((s, d) => s + d.value, 0) + ' '), textElement('small', 'points'));
+  $('board-total').textContent = preview.total;
+  $('board-remaining').textContent = preview.remaining;
+  $('board-live-score').dataset.state = preview.bust ? 'bust' : preview.won ? 'win' : 'playing';
+  $('board-live-note').textContent = preview.bust ? 'Bust — your score stays the same. Submit to pass the turn.' : preview.won ? 'Game shot! Submit to confirm your win.' : 'Live score · Submit to confirm your turn.';
+  if (mode === 'board') $('turn-banner').querySelector('.turn-banner-score').textContent = game.winner !== null ? 'Winner' : `${preview.remaining} left`;
   $('miss').disabled = darts.length >= 3 || game.winner !== null || terminal;
   $('remove-dart').disabled = !darts.length;
   $('entry-help').textContent = game.winner !== null ? 'Start a new game for a rematch, or undo the last turn.' : mode === 'board' ? (terminal ? 'Turn complete. Submit your score to continue.' : 'D = double · T = treble · inner bull = 50 · outer bull = 25') : 'Enter the total for your turn, then pass it over.';
-  const remaining = game.scores[game.active] - (mode === 'board' ? darts.reduce((sum, dart) => sum + dart.value, 0) : 0);
+  if (mode === 'keypad') $('turn-banner').querySelector('.turn-banner-score').textContent = game.winner !== null ? 'Winner' : `${game.scores[game.active]} left`;
+  const remaining = mode === 'board' ? preview.remaining : game.scores[game.active];
   const dartsLeft = mode === 'board' ? 3 - darts.length : 3;
   const route = game.winner === null && !(mode === 'board' && terminal) ? checkoutRoute(remaining, game.rule, dartsLeft) : null;
   $('checkout').hidden = !route;
@@ -158,10 +164,8 @@ function updateEntry() {
   }
 }
 function boardTerminal() {
-  if (!darts.length) return false;
-  const total = darts.reduce((s, d) => s + d.value, 0);
-  const remaining = game.scores[game.active] - total;
-  return remaining <= 0 || (game.rule === 'double' && remaining === 1);
+  const preview = previewDarts(game, darts);
+  return preview.bust || preview.won;
 }
 function clearDraft() { darts = []; $('score').value = ''; $('last-double').checked = false; }
 function addDart(value, label, double) {
