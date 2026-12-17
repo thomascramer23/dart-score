@@ -1,10 +1,19 @@
 export function createCaller(button) {
   const speech = window.speechSynthesis;
-  const stop = () => speech?.cancel();
+  const canSpeak = speech && typeof window.SpeechSynthesisUtterance === 'function';
+  // On iPhone, media playback can sound even when the ringer is silenced.
+  const useMedia = /iPhone|iPod/.test(window.navigator.userAgent) || !canSpeak;
+  const audio = useMedia && typeof window.Audio === 'function' ? new window.Audio() : null;
+  let currentCall = 0;
+  const stop = () => {
+    currentCall++;
+    audio?.pause();
+    speech?.cancel();
+  };
   let enabled = true;
   const preference = 'double-top-caller-v1';
 
-  if (speech && typeof window.SpeechSynthesisUtterance === 'function') {
+  if (audio || canSpeak) {
     try { enabled = localStorage.getItem(preference) !== 'off'; } catch { /* The toggle still works for this page. */ }
     const updateButton = () => {
       button.setAttribute('aria-pressed', String(enabled));
@@ -30,13 +39,25 @@ export function createCaller(button) {
     if (game.winner !== null) text = `Game shot! ${game.names[game.winner]} wins!`;
 
     stop();
-    const call = new window.SpeechSynthesisUtterance(text);
-    call.lang = 'en-GB';
-    const voice = speech.getVoices().find(voice => voice.localService && voice.lang === 'en-GB');
-    if (voice) call.voice = voice;
-    call.rate = maximum ? 0.75 : 0.95;
-    call.pitch = maximum ? 1.05 : 0.85;
-    speech.speak(call);
+    const callNumber = currentCall;
+    const speak = () => {
+      if (!canSpeak || callNumber !== currentCall) return;
+      const call = new window.SpeechSynthesisUtterance(text);
+      call.lang = 'en-GB';
+      const voice = speech.getVoices().find(voice => voice.localService && voice.lang === 'en-GB');
+      if (voice) call.voice = voice;
+      call.rate = maximum ? 0.75 : 0.95;
+      call.pitch = maximum ? 1.05 : 0.85;
+      speech.speak(call);
+    };
+
+    if (audio) {
+      const clip = game.winner !== null ? 'game-shot' : turn.bust || turn.total === 0 ? 'no-score' : turn.total;
+      audio.src = `/caller/${clip}.m4a`;
+      audio.play().catch(speak);
+    } else {
+      speak();
+    }
   }
 
   return { announce, stop };
