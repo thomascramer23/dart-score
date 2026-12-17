@@ -1,6 +1,7 @@
 import { newGame, playTurn, undoTurn, checkoutRoute, previewDarts } from './game.js';
 import { gameRecap, rememberNames, turnFeedback } from './recap.js';
 import { createCaller } from './caller.js';
+import { matchupKey, withCompletedGame } from './standings.js';
 
 const $ = id => document.getElementById(id);
 const caller = createCaller($('caller'));
@@ -12,11 +13,13 @@ try {
   if (Array.isArray(savedNames) && savedNames.length === 3 && savedNames.every(name => typeof name === 'string' && name.length <= 24)) rememberedNames = rememberNames([], savedNames);
 } catch { /* The current game can still restore if name preferences are unavailable. */ }
 let game = newGame(501, 'straight', rememberedNames.slice(0, 2));
+let standings = [];
 let mode = 'keypad';
 let darts = [];
 let notice = '';
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
+  if (Array.isArray(saved?.standings)) standings = saved.standings;
   if (saved && [301, 501].includes(saved.start) && ['straight', 'double'].includes(saved.rule) && Array.isArray(saved.names) && [2, 3].includes(saved.names.length) && saved.names.every(n => typeof n === 'string' && n.length <= 24) && Array.isArray(saved.history)) {
     let restored = newGame(saved.start, saved.rule, saved.names, saved.starter ?? 0);
     for (const turn of saved.history) restored = playTurn(restored, turn.total, turn.lastDouble);
@@ -26,7 +29,7 @@ try {
 } catch { notice = 'Saved game unavailable. A fresh game is ready.'; }
 
 function persist() {
-  try { localStorage.setItem(storageKey, JSON.stringify(game)); }
+  try { localStorage.setItem(storageKey, JSON.stringify({ ...game, standings })); }
   catch { $('save-message').textContent = 'Storage unavailable — keep this tab open to keep playing.'; document.querySelector('.local-note').textContent = 'Playing without saving'; }
 }
 function persistNames() {
@@ -79,6 +82,39 @@ function textElement(tag, text, className) {
   el.textContent = text;
   if (className) el.className = className;
   return el;
+}
+function renderStandings(group) {
+  $('standings-summary').textContent = group
+    ? `${group.games} completed ${group.games === 1 ? 'game' : 'games'}`
+    : 'Finish a game to start tracking this matchup.';
+  $('standings-table').hidden = !group;
+  $('standings-rows').replaceChildren(...(group?.players ?? []).map(player => {
+    const row = document.createElement('tr');
+    const name = textElement('th', player.name);
+    name.scope = 'row';
+    row.append(name, ...[player.wins, player.checkout ?? '—', player.maximums].map(value => textElement('td', value)));
+    return row;
+  }));
+}
+function showStandings() {
+  const groups = withCompletedGame(standings, game);
+  const currentKey = matchupKey(game.names);
+  const matchups = $('standings-matchup');
+  const options = groups.map(group => {
+    const option = textElement('option', group.players.map(player => player.name).join(' vs '));
+    option.value = group.key;
+    return option;
+  });
+  if (!groups.some(group => group.key === currentKey)) {
+    const option = textElement('option', game.names.join(' vs '));
+    option.value = currentKey;
+    options.unshift(option);
+  }
+  matchups.replaceChildren(...options);
+  matchups.value = currentKey;
+  matchups.onchange = () => renderStandings(groups.find(group => group.key === matchups.value));
+  matchups.onchange();
+  $('standings').showModal();
 }
 function render() {
   $('scoreboard').classList.toggle('three-players', game.names.length === 3);
@@ -237,6 +273,7 @@ $('score').addEventListener('keydown', event => { if (event.key === 'Enter') $('
 $('undo').onclick = () => { caller.stop(); hideFeedback(); game = undoTurn(game); clearDraft(); notice = 'Last turn undone. ' + game.names[game.active] + ', you’re up.'; persist(); render(); };
 $('dismiss-feedback').onclick = fadeFeedback;
 $('show-recap').onclick = showRecap;
+$('show-standings').onclick = showStandings;
 $('close-recap').onclick = () => $('recap').close();
 $('recap-new-game').onclick = () => { $('recap').close(); $('new-game').click(); };
 $('next-game').onclick = () => {
@@ -280,6 +317,7 @@ $('new-game').onclick = () => {
 };
 $('cancel-setup').onclick = () => $('setup').close();
 function startGame(nextGame, random = false) {
+  standings = withCompletedGame(standings, game);
   game = nextGame;
   hideFeedback();
   caller.stop();
