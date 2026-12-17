@@ -1,7 +1,9 @@
 import { newGame, playTurn, undoTurn, checkoutRoute, previewDarts } from './game.js';
 import { gameRecap, rememberNames, turnFeedback } from './recap.js';
+import { createCaller } from './caller.js';
 
 const $ = id => document.getElementById(id);
+const caller = createCaller($('caller'));
 const storageKey = 'double-top-game-v1';
 const namesKey = 'double-top-player-names-v1';
 let rememberedNames = rememberNames([], []);
@@ -55,6 +57,8 @@ function showFeedback() {
   feedbackTimer = setTimeout(fadeFeedback, 2000);
 }
 function showRecap() {
+  $('next-game').hidden = game.winner === null;
+  $('recap-new-game').hidden = game.winner !== null;
   $('recap-title').textContent = game.winner === null ? 'The game so far.' : `${game.names[game.winner]} wins!`;
   $('recap-subtitle').textContent = `${game.start} · ${game.rule === 'double' ? 'Double out' : 'Straight out'} · ${game.history.length} turns played${game.winner === null ? ' · In progress' : ''}`;
   $('recap-players').replaceChildren(...gameRecap(game).map(stats => {
@@ -226,14 +230,21 @@ $('submit-score').onclick = () => {
     clearDraft(); persist(); render();
     showFeedback();
     if (game.winner !== null) showRecap();
+    caller.announce(game);
   } catch (error) { $('status').textContent = error.message; }
 };
 $('score').addEventListener('keydown', event => { if (event.key === 'Enter') $('submit-score').click(); });
-$('undo').onclick = () => { hideFeedback(); game = undoTurn(game); clearDraft(); notice = 'Last turn undone. ' + game.names[game.active] + ', you’re up.'; persist(); render(); };
+$('undo').onclick = () => { caller.stop(); hideFeedback(); game = undoTurn(game); clearDraft(); notice = 'Last turn undone. ' + game.names[game.active] + ', you’re up.'; persist(); render(); };
 $('dismiss-feedback').onclick = fadeFeedback;
 $('show-recap').onclick = showRecap;
 $('close-recap').onclick = () => $('recap').close();
 $('recap-new-game').onclick = () => { $('recap').close(); $('new-game').click(); };
+$('next-game').onclick = () => {
+  if (game.winner === null) return;
+  const starter = (game.starter + 1) % game.names.length;
+  startGame(newGame(game.start, game.rule, game.names, starter));
+  $('recap').close();
+};
 $('miss').onclick = () => addDart(0, 'Miss', false);
 $('remove-dart').onclick = () => { darts.pop(); updateEntry(); };
 function updatePlayerFields() {
@@ -268,14 +279,25 @@ $('new-game').onclick = () => {
   $('setup').showModal();
 };
 $('cancel-setup').onclick = () => $('setup').close();
+function startGame(nextGame, random = false) {
+  game = nextGame;
+  hideFeedback();
+  caller.stop();
+  clearDraft();
+  notice = `${game.names[game.starter]} starts${random ? ' — randomly selected' : ''}!`;
+  persist();
+  render();
+}
 $('setup-form').onsubmit = event => {
   event.preventDefault();
   const names = Array.from({ length: Number($('player-count').value) }, (_, i) => $('name-' + (i + 1)).value.trim() || `Player ${i + 1}`);
   const startingPlayer = $('starting-player').value;
-  game = newGame(Number($('start-score').value), $('finish-rule').value, names, startingPlayer === 'random' ? 'random' : Number(startingPlayer));
+  const random = startingPlayer === 'random';
+  const nextGame = newGame(Number($('start-score').value), $('finish-rule').value, names, random ? 'random' : Number(startingPlayer));
   rememberedNames = rememberNames(rememberedNames, names);
-  persistNames(); hideFeedback();
-  clearDraft(); notice = `${game.names[game.starter]} starts${startingPlayer === 'random' ? ' — randomly selected' : ''}!`; persist(); render(); $('setup').close();
+  persistNames();
+  startGame(nextGame, random);
+  $('setup').close();
 };
 
 const ns = 'http://www.w3.org/2000/svg';

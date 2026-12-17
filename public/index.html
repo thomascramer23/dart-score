@@ -10,7 +10,7 @@
 </head>
 <body>
   <div class="shell">
-    <header><a class="brand" href="/" aria-label="double top taily home"><span class="brand-icon" aria-hidden="true"><svg class="arrow-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 18 18 6M6 6h12v12"/></svg></span><span class="brand-wordmark">double top taily<span class="brand-dot">.</span></span></a><div class="header-right"><span class="local-note"><i></i> Saved on this device</span><button id="new-game" class="button outline">＋ New game</button></div></header>
+    <header><a class="brand" href="/" aria-label="double top taily home"><span class="brand-icon" aria-hidden="true"><svg class="arrow-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 18 18 6M6 6h12v12"/></svg></span><span class="brand-wordmark">double top taily<span class="brand-dot">.</span></span></a><div class="header-right"><span class="local-note"><i></i> Saved on this device</span><button id="caller" class="button outline" type="button" aria-label="Score caller" aria-pressed="true" hidden>Caller <span aria-hidden="true">on</span></button><button id="new-game" class="button outline">＋ New game</button></div></header>
     <main>
       <section class="intro"><div><div class="eyebrow">LESS COUNTING. MORE DARTS.</div><h1>Your next great game.</h1><p>Two or three players. One board. Every point counts.</p></div><div class="game-badge" id="game-badge">501 <span>STRAIGHT OUT</span></div></section>
       <section class="scoreboard" aria-label="Player scores" id="scoreboard"></section>
@@ -36,7 +36,7 @@
     <h2 id="recap-title"></h2><p id="recap-subtitle"></p>
     <div id="recap-players"></div>
     <p class="recap-note">Average points per turn. Busts count as zero; highest turn excludes busts.</p>
-    <div class="dialog-actions"><button id="close-recap" class="button outline">Back to game</button><button id="recap-new-game" class="button primary">New game</button></div>
+    <div class="dialog-actions"><button id="close-recap" class="button outline">Back to game</button><button id="recap-new-game" class="button primary">New game</button><button id="next-game" class="button primary" hidden>Next game</button></div>
   </dialog>
 </body>
 </html>

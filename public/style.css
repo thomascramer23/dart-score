@@ -168,3 +168,7 @@ footer .tiny-target{color:var(--brand-yellow)}
 #board-live-note{font-size:11px;line-height:1.5;min-height:3em;margin:10px 0 0;color:#41573a}
 .board-live-score[data-state="bust"]{border-color:#9a4229}
 .board-live-score[data-state="bust"] #board-live-note{color:#9a4229;font-weight:600}
+
+#caller{white-space:nowrap}
+#caller[aria-pressed="true"]{background:var(--brand-yellow);color:var(--brand-background)}
+@media(max-width:760px){.header-right{gap:6px}}
