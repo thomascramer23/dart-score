@@ -176,8 +176,11 @@ footer .tiny-target{color:var(--brand-yellow)}
 #show-standings{width:100%;margin-top:10px;background:#fff8df;border-color:#0f302133}
 #show-standings:hover{background:#fffcf1}
 #standings{width:540px}
-#standings table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#standings table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 #standings th,#standings td{text-align:center;padding:11px 6px;border-bottom:1px solid var(--line)}
-#standings th:first-child{text-align:left;overflow-wrap:anywhere;max-width:12ch}
+#standings tr>:first-child{width:31%;text-align:left}
+#standings th{overflow-wrap:anywhere}
 #standings thead{color:var(--muted);font-size:11px}
+.competition-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#competition-code{font-family:monospace}
 @media(max-width:390px){#standings{padding:20px}}

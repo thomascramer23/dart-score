@@ -17,7 +17,23 @@ Open **http://localhost:5173**. The server listens on all network interfaces so 
 3. Find your computer’s local IP in its network settings (on macOS: System Settings → Wi-Fi → Details → IP address).
 4. Open `http://YOUR_LOCAL_IP:5173` in your phone browser, for example `http://192.168.1.20:5173`. Allow Node through the computer’s firewall if asked.
 
-Use the phone browser’s “Add to Home Screen” option for quick access. The computer must stay running. Scores are saved separately in each browser and URL; this version does not sync devices. The app requires the local server to load, but has no scoring dependencies on internet services. Fonts fall back to system fonts without internet.
+Use the phone browser’s “Add to Home Screen” option for quick access. Your computer must stay running when it hosts the app. In-progress scores are saved separately in each browser and URL. Shared competitions sync completed results.
+
+## Shared competitions
+
+Open **Matchup standings → Create competition** to get a code. Open the same app URL on a second device and enter the code under **Join**. The code grants access to the shared standings and allows anyone who has it to add game results. New wins are uploaded automatically and **Undo** retracts a submitted win. Older local results stay in the local standings. Use **Refresh** to fetch results from other devices.
+
+When running the Node server, data is stored in `.dart-score-data/` by default. Set `DART_SCORE_DATA_DIR` to an absolute path on a persistent disk to change it.
+
+### Deploy to Cloudflare
+
+Cloudflare Workers serves the app and competition API, and Cloudflare D1 stores the results. Your computer can be off after deployment. From an authenticated Wrangler session:
+
+1. For a new installation, run `npx wrangler d1 create dart-score` and set `database_id` in `wrangler.toml` to the returned ID.
+2. Run `npx wrangler d1 migrations apply dart-score --remote` to initialize the database. You can also run the schema in `migrations/0001_competitions.sql` once from the database’s **Console** in the Cloudflare dashboard.
+3. Run `npx wrangler deploy` and open the HTTPS URL Wrangler prints.
+
+See the [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) for the free plan quotas.
 
 ## Rules and controls
 

@@ -14,12 +14,19 @@ try {
 } catch { /* The current game can still restore if name preferences are unavailable. */ }
 let game = newGame(501, 'straight', rememberedNames.slice(0, 2));
 let standings = [];
+let competitionCode = '';
+let sharedResult = null;
+let pendingResults = [];
+let syncTask;
 let mode = 'keypad';
 let darts = [];
 let notice = '';
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (Array.isArray(saved?.standings)) standings = saved.standings;
+  competitionCode = saved?.competitionCode ?? '';
+  sharedResult = saved?.sharedResult ?? null;
+  pendingResults = saved?.pendingResults ?? [];
   if (saved && [301, 501].includes(saved.start) && ['straight', 'double'].includes(saved.rule) && Array.isArray(saved.names) && [2, 3].includes(saved.names.length) && saved.names.every(n => typeof n === 'string' && n.length <= 24) && Array.isArray(saved.history)) {
     let restored = newGame(saved.start, saved.rule, saved.names, saved.starter ?? 0);
     for (const turn of saved.history) restored = playTurn(restored, turn.total, turn.lastDouble);
@@ -29,7 +36,7 @@ try {
 } catch { notice = 'Saved game unavailable. A fresh game is ready.'; }
 
 function persist() {
-  try { localStorage.setItem(storageKey, JSON.stringify({ ...game, standings })); }
+  try { localStorage.setItem(storageKey, JSON.stringify({ ...game, standings, competitionCode, sharedResult, pendingResults })); }
   catch { $('save-message').textContent = 'Storage unavailable — keep this tab open to keep playing.'; document.querySelector('.local-note').textContent = 'Playing without saving'; }
 }
 function persistNames() {
@@ -86,18 +93,39 @@ function textElement(tag, text, className) {
 function renderStandings(group) {
   $('standings-summary').textContent = group
     ? `${group.games} completed ${group.games === 1 ? 'game' : 'games'}`
-    : 'Finish a game to start tracking this matchup.';
+    : 'No completed games for this matchup yet.';
   $('standings-table').hidden = !group;
-  $('standings-rows').replaceChildren(...(group?.players ?? []).map(player => {
+  const coverage = $('standings-coverage');
+  const gamesWithTurnStats = group?.gamesWithTurnStats ?? 0;
+  coverage.hidden = !group || gamesWithTurnStats === group.games;
+  if (!coverage.hidden) coverage.textContent = `Turn average, highest turn and busts are available for ${gamesWithTurnStats} of ${group.games} completed games.`;
+  if (!group) return;
+
+  const headings = group.players.map(player => {
+    const heading = textElement('th', player.name);
+    heading.scope = 'col';
+    return heading;
+  });
+  $('standings-headings').replaceChildren(textElement('td', ''), ...headings);
+  const metrics = [
+    ['Wins', player => player.wins],
+    ['Losses', player => group.games - player.wins],
+    ['Win rate', player => `${Math.round(100 * player.wins / group.games)}%`],
+    ['Best checkout', player => player.checkout ?? '—'],
+    ['180s', player => player.maximums],
+    ['Turn average', player => player.turns ? (player.points / player.turns).toFixed(1) : '—'],
+    ['Highest turn', player => player.bestTurn ?? '—'],
+    ['Busts', player => player.busts ?? '—'],
+  ];
+  $('standings-rows').replaceChildren(...metrics.map(([label, value]) => {
     const row = document.createElement('tr');
-    const name = textElement('th', player.name);
-    name.scope = 'row';
-    row.append(name, ...[player.wins, player.checkout ?? '—', player.maximums].map(value => textElement('td', value)));
+    const heading = textElement('th', label);
+    heading.scope = 'row';
+    row.append(heading, ...group.players.map(player => textElement('td', value(player))));
     return row;
   }));
 }
-function showStandings() {
-  const groups = withCompletedGame(standings, game);
+function renderMatchups(groups, selectedKey = '') {
   const currentKey = matchupKey(game.names);
   const matchups = $('standings-matchup');
   const options = groups.map(group => {
@@ -111,10 +139,112 @@ function showStandings() {
     options.unshift(option);
   }
   matchups.replaceChildren(...options);
-  matchups.value = currentKey;
+  matchups.value = options.some(option => option.value === selectedKey) ? selectedKey : currentKey;
   matchups.onchange = () => renderStandings(groups.find(group => group.key === matchups.value));
   matchups.onchange();
+}
+
+async function competitionRequest({ code, method = 'GET', result } = {}) {
+  const headers = {};
+  if (code) headers.Authorization = `Bearer ${code}`;
+  if (result) headers['Content-Type'] = 'application/json';
+  const endpoint = result ? `/api/competitions/results/${result.id}` : '/api/competitions';
+  const response = await fetch(endpoint, { method, headers, body: result ? JSON.stringify(result) : undefined });
+  if (response.status === 404) throw new Error('Competition code not found.');
+  if (!response.ok) throw new Error('Competition server is unavailable.');
+  return response.json();
+}
+
+function queueSharedResult(result) {
+  if (!sharedResult && !competitionCode) return;
+  if (!sharedResult) {
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+    sharedResult = { id, code: competitionCode, revision: 0 };
+  }
+  sharedResult.revision++;
+  pendingResults = pendingResults.filter(item => item.id !== sharedResult.id);
+  pendingResults.push({ ...sharedResult, game: result });
+}
+
+function syncResults() {
+  syncTask ??= (async () => {
+    const attempted = new Set();
+    while (true) {
+      const result = pendingResults.find(item => !attempted.has(`${item.id}:${item.revision}`));
+      if (!result) break;
+      attempted.add(`${result.id}:${result.revision}`);
+      try {
+        await competitionRequest({ code: result.code, method: 'PUT', result });
+        pendingResults = pendingResults.filter(item => item.id !== result.id || item.revision !== result.revision);
+        persist();
+      } catch { /* Keep the result for the next sync attempt. */ }
+    }
+  })().finally(() => { syncTask = undefined; });
+  return syncTask;
+}
+
+let standingsRequest = 0;
+async function refreshStandings() {
+  const request = ++standingsRequest;
+  const code = competitionCode;
+  $('competition-connect').hidden = Boolean(code);
+  $('competition-connected').hidden = !code;
+  $('competition-code').value = code;
+  const status = $('competition-status');
+  if (!code) {
+    status.textContent = 'Local standings are saved in this browser.';
+    $('standings-matchup').disabled = false;
+    renderMatchups(withCompletedGame(standings, game));
+    return;
+  }
+
+  $('standings-summary').textContent = 'Loading shared standings…';
+  $('standings-table').hidden = true;
+  $('standings-coverage').hidden = true;
+  $('standings-matchup').disabled = true;
+  status.textContent = 'Completed games are shared with anyone who has this code.';
+  try {
+    await syncResults();
+    const result = await competitionRequest({ code });
+    if (request !== standingsRequest) return;
+    const currentKey = matchupKey(game.names);
+    const selected = $('standings-matchup').value;
+    const defaultKey = result.standings.some(group => group.key === currentKey) ? currentKey : result.standings[0]?.key;
+    renderMatchups(result.standings, result.standings.some(group => group.key === selected) ? selected : defaultKey);
+    if (pendingResults.some(item => item.code === code)) status.textContent = 'Some results are waiting to sync. Try Refresh.';
+  } catch {
+    if (request !== standingsRequest) return;
+    $('standings-summary').textContent = 'Could not load shared standings. Try Refresh.';
+  } finally {
+    if (request === standingsRequest) $('standings-matchup').disabled = false;
+  }
+}
+
+async function connectCompetition(create) {
+  const code = $('join-code').value.replace(/[\s-]/g, '').toUpperCase();
+  const status = $('competition-status');
+  if (!create && !/^[A-F0-9]{20}$/.test(code)) {
+    status.textContent = 'Enter a 20-character competition code.';
+    return;
+  }
+  $('join-competition').disabled = $('create-competition').disabled = true;
+  status.textContent = 'Connecting…';
+  try {
+    const result = await competitionRequest(create ? { method: 'POST' } : { code });
+    competitionCode = create ? result.code : code;
+    $('join-code').value = '';
+    persist();
+    await refreshStandings();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    $('join-competition').disabled = $('create-competition').disabled = false;
+  }
+}
+
+function showStandings() {
   $('standings').showModal();
+  void refreshStandings();
 }
 function render() {
   $('scoreboard').classList.toggle('three-players', game.names.length === 3);
@@ -262,18 +392,37 @@ $('submit-score').onclick = () => {
     const player = game.active;
     game = playTurn(game, total, double);
     const turn = game.history.at(-1);
+    if (game.winner !== null) queueSharedResult(game);
     notice = game.winner !== null ? `${game.names[player]} wins! Nicely thrown.` : turn.bust ? `Bust! ${game.names[player]} stays on ${turn.before}. ${game.names[game.active]}, you’re up.` : `${total} scored. ${game.names[game.active]}, you’re up.`;
     clearDraft(); persist(); render();
+    if (game.winner !== null) void syncResults();
     showFeedback();
     if (game.winner !== null) showRecap();
     caller.announce(game);
   } catch (error) { $('status').textContent = error.message; }
 };
 $('score').addEventListener('keydown', event => { if (event.key === 'Enter') $('submit-score').click(); });
-$('undo').onclick = () => { caller.stop(); hideFeedback(); game = undoTurn(game); clearDraft(); notice = 'Last turn undone. ' + game.names[game.active] + ', you’re up.'; persist(); render(); };
+$('undo').onclick = () => {
+  const undoWin = game.winner !== null && sharedResult;
+  caller.stop(); hideFeedback(); game = undoTurn(game); clearDraft();
+  if (undoWin) queueSharedResult(null);
+  notice = 'Last turn undone. ' + game.names[game.active] + ', you’re up.';
+  persist(); render();
+  if (undoWin) void syncResults();
+};
 $('dismiss-feedback').onclick = fadeFeedback;
 $('show-recap').onclick = showRecap;
 $('show-standings').onclick = showStandings;
+$('competition-connect').onsubmit = event => { event.preventDefault(); void connectCompetition(false); };
+$('create-competition').onclick = () => { void connectCompetition(true); };
+$('refresh-competition').onclick = () => { void refreshStandings(); };
+$('leave-competition').onclick = () => {
+  competitionCode = '';
+  persist();
+  void refreshStandings();
+};
+$('competition-code').onclick = event => event.currentTarget.select();
+window.addEventListener('online', () => { void syncResults(); });
 $('close-recap').onclick = () => $('recap').close();
 $('recap-new-game').onclick = () => { $('recap').close(); $('new-game').click(); };
 $('next-game').onclick = () => {
@@ -319,6 +468,7 @@ $('cancel-setup').onclick = () => $('setup').close();
 function startGame(nextGame, random = false) {
   standings = withCompletedGame(standings, game);
   game = nextGame;
+  sharedResult = null;
   hideFeedback();
   caller.stop();
   clearDraft();
@@ -378,3 +528,4 @@ buildBoard();
 render();
 persist();
 persistNames();
+if (pendingResults.length) void syncResults();

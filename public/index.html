@@ -44,9 +44,27 @@
     <select id="standings-matchup"></select>
     <p id="standings-summary" aria-live="polite"></p>
     <table id="standings-table" aria-label="Results for this matchup" hidden>
-      <thead><tr><th scope="col">Player</th><th scope="col">Wins</th><th scope="col">Best checkout</th><th scope="col">180s</th></tr></thead>
+      <thead><tr id="standings-headings"></tr></thead>
       <tbody id="standings-rows"></tbody>
     </table>
+    <p id="standings-coverage" hidden></p>
+    <p id="competition-status" role="status"></p>
+    <form id="competition-connect">
+      <label for="join-code">Competition code</label>
+      <input id="join-code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <div class="competition-actions">
+        <button id="join-competition" class="button outline">Join</button>
+        <button id="create-competition" type="button" class="button outline">Create competition</button>
+      </div>
+    </form>
+    <section id="competition-connected" hidden>
+      <label for="competition-code">Share this code</label>
+      <input id="competition-code" readonly>
+      <div class="competition-actions">
+        <button id="refresh-competition" class="button outline">Refresh</button>
+        <button id="leave-competition" class="button outline">Leave</button>
+      </div>
+    </section>
     <form method="dialog" class="dialog-actions"><button class="button primary">Done</button></form>
   </dialog>
 </body>

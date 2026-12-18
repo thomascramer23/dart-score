@@ -11,11 +11,31 @@ test('completed results follow names across rematches and exclude busts from 180
 
   assert.equal(group.key, matchupKey(['Sam', 'Alex']));
   assert.equal(group.games, 2);
+  assert.equal(group.gamesWithTurnStats, 2);
   assert.deepEqual(group.players, [
-    { name: 'Alex', wins: 1, checkout: 121, maximums: 1 },
-    { name: 'SAM', wins: 1, checkout: 100, maximums: 2 },
+    { name: 'Alex', wins: 1, checkout: 121, maximums: 1, turns: 5, points: 301, bestTurn: 180, busts: 1 },
+    { name: 'SAM', wins: 1, checkout: 100, maximums: 2, turns: 5, points: 481, bestTurn: 180, busts: 0 },
   ]);
   assert.equal(archived[0].games, 1);
+});
+
+test('older totals remain while detailed stats cover only games with turn data', () => {
+  const names = ['Alex', 'Sam'];
+  const archived = [{
+    key: matchupKey(names),
+    games: 4,
+    players: [
+      { name: 'Alex', wins: 3, checkout: 150, maximums: 4 },
+      { name: 'Sam', wins: 1, checkout: 40, maximums: 2 },
+    ],
+  }];
+  const game = [180, 0, 121].reduce((state, total) => playTurn(state, total), newGame(301, 'straight', names));
+  const [group] = withCompletedGame(archived, game);
+  assert.equal(group.games, 5);
+  assert.equal(group.gamesWithTurnStats, 1);
+  assert.deepEqual(group.players[0], {
+    name: 'Alex', wins: 4, checkout: 150, maximums: 5, turns: 2, points: 301, bestTurn: 180, busts: 0,
+  });
 });
 
 test('undo removes a current result and a three-player game has its own standings', () => {
